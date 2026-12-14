@@ -494,23 +494,6 @@ function clipKey(name){
   }
   return k?k+v:null;
 }
-async function unzip(file,re=/\.(mp3|wav|ogg|m4a|aac)$/i){
-  const u=new Uint8Array(await file.arrayBuffer()),dv=new DataView(u.buffer),out=[];
-  let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
-  if(e<0)return out;
-  let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true),td=new TextDecoder();
-  for(let k=0;k<n&&dv.getUint32(p,true)===0x02014b50;k++){
-    const meth=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
-    const name=td.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
-    if(!re.test(name)||name.includes('__MACOSX'))continue;
-    const st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=u.slice(st,st+cs);
-    try{
-      if(meth===0)out.push({name,blob:new Blob([data])});
-      else if(meth===8&&'DecompressionStream' in window)out.push({name,blob:await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()});
-    }catch(err){}
-  }
-  return out;
-}
 // darts-caller-Sprachpaket: CSV-Vorlage + inneres ZIP, Tondateien alphabetisch = Zeilen der Vorlage
 function csvRows(text){
   text=text.replace(/^\uFEFF/,'');
@@ -526,19 +509,64 @@ function csvRows(text){
   if(cell||row.length){row.push(cell);rows.push(row)}
   return rows.map(r=>r.map(c=>c.trim()).filter(Boolean));
 }
-async function packItems(csv,inner){
-  const rows=csvRows(await csv.blob.text());
-  const snd=(await unzip(inner.blob)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
-  const out=[],seen={};
-  rows.forEach((r,i)=>{
-    if(!snd[i]||!r.length)return;
-    for(const key of (r.length===1?[r[0].toLowerCase()]:r.slice(1))){
-      const k=clipKey(key);if(!k)continue;
-      const n=seen[k]=(seen[k]||0)+1;
-      out.push({name:n>1?`${k}+${n-1}`:k,blob:snd[i].blob});
+// ZIP stückweise lesen (auch sehr große Sprachpakete, wenig Speicher)
+async function zipEntries(blob){
+  const tl=Math.min(blob.size,65557),t=new DataView(await blob.slice(blob.size-tl).arrayBuffer());
+  let e=-1;for(let i=tl-22;i>=0;i--)if(t.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('keine gültige ZIP-Datei');
+  let n=t.getUint16(e+10,true),cs=t.getUint32(e+12,true),co=t.getUint32(e+16,true);
+  if((n===0xFFFF||cs===0xFFFFFFFF||co===0xFFFFFFFF)&&e>=20&&t.getUint32(e-20,true)===0x07064b50){
+    const o=Number(t.getBigUint64(e-12,true)),z=new DataView(await blob.slice(o,o+56).arrayBuffer());
+    n=Number(z.getBigUint64(32,true));cs=Number(z.getBigUint64(40,true));co=Number(z.getBigUint64(48,true));
+  }
+  const d=new DataView(await blob.slice(co,co+cs).arrayBuffer()),u=new Uint8Array(d.buffer),td=new TextDecoder(),out=[];
+  for(let k=0,p=0;k<n&&p+46<=d.byteLength&&d.getUint32(p,true)===0x02014b50;k++){
+    const meth=d.getUint16(p+10,true),us=d.getUint32(p+24,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true);
+    let size=d.getUint32(p+20,true),lo=d.getUint32(p+42,true);
+    const name=td.decode(u.subarray(p+46,p+46+nl));
+    if(size===0xFFFFFFFF||lo===0xFFFFFFFF){
+      for(let x=p+46+nl,xe=x+xl;x+4<=xe;){
+        const id=d.getUint16(x,true),sz=d.getUint16(x+2,true);
+        if(id===1){let q=x+4;if(us===0xFFFFFFFF)q+=8;if(size===0xFFFFFFFF){size=Number(d.getBigUint64(q,true));q+=8}if(lo===0xFFFFFFFF)lo=Number(d.getBigUint64(q,true))}
+        x+=4+sz;
+      }
     }
-  });
+    p+=46+nl+xl+cl;
+    if(!name.endsWith('/')&&!name.includes('__MACOSX'))out.push({name,meth,size,lo});
+  }
   return out;
+}
+async function entryBlob(blob,en){
+  const h=new DataView(await blob.slice(en.lo,en.lo+30).arrayBuffer());
+  const st=en.lo+30+h.getUint16(26,true)+h.getUint16(28,true),data=blob.slice(st,st+en.size);
+  if(en.meth===0)return data;
+  if(en.meth!==8)throw new Error('nicht unterstützte Komprimierung '+en.meth);
+  if(!('DecompressionStream' in window))throw new Error('Browser zu alt zum Entpacken, bitte aktualisieren');
+  return await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+}
+const isAud=e=>/\.(mp3|wav|ogg|m4a|aac)$/i.test(e.name);
+async function zipItems(blob){
+  const ens=await zipEntries(blob),csv=ens.find(e=>/\.csv$/i.test(e.name)),inner=ens.find(e=>/\.zip$/i.test(e.name));
+  const items=[];let skip=0;
+  if(csv&&inner){
+    const rows=csvRows(await (await entryBlob(blob,csv)).text());
+    toast('…','Sprachpaket wird entpackt','n');
+    const ib=await entryBlob(blob,inner);
+    const snd=(await zipEntries(ib)).filter(isAud).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+    const seen={};
+    for(let i=0;i<rows.length&&i<snd.length;i++){
+      const r=rows[i];if(!r.length)continue;
+      const ks=(r.length===1?[r[0].toLowerCase()]:r.slice(1)).map(clipKey).filter(Boolean);
+      if(!ks.length){skip++;continue}
+      const b=await entryBlob(ib,snd[i]);
+      for(const k of ks){const c=seen[k]=(seen[k]||0)+1;items.push({k:c>1?`${k}+${c-1}`:k,blob:b})}
+      if(items.length%100===0)toast('…',`${items.length} Aufnahmen entpackt`,'n');
+    }
+    return {items,skip};
+  }
+  for(const e of ens.filter(isAud)){const k=clipKey(e.name);if(!k){skip++;continue}items.push({k,blob:await entryBlob(blob,e)})}
+  if(!items.length&&inner)return zipItems(await entryBlob(blob,inner));
+  return {items,skip};
 }
 function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('darts-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
 async function loadClips(){
@@ -551,22 +579,24 @@ async function loadClips(){
 }
 async function importClips(files){
   toast('…','Aufnahmen werden importiert','n');
-  let items=[];
-  for(const f of files){
-    if(/\.zip$/i.test(f.name)){
-      const all=await unzip(f,/\.(mp3|wav|ogg|m4a|aac|csv|zip)$/i);
-      const csv=all.find(e=>/\.csv$/i.test(e.name)),inner=all.find(e=>/\.zip$/i.test(e.name));
-      items=items.concat(csv&&inner?await packItems(csv,inner):all.filter(e=>!/\.(csv|zip)$/i.test(e.name)));
-    }else items.push({name:f.name,blob:f});
-  }
-  let ok=0,skip=0;
+  const items=[];let skip=0;
   try{
-    const db=await idb(),tx=db.transaction('clips','readwrite'),st=tx.objectStore('clips');
-    for(const it of items){const k=clipKey(it.name);if(k){st.put(it.blob,k);ok++}else skip++}
-    await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
-  }catch(e){toast('Fehler','Aufnahmen konnten nicht gespeichert werden','');return}
+    for(const f of files){
+      if(/\.zip$/i.test(f.name)){const r=await zipItems(f);items.push(...r.items);skip+=r.skip}
+      else{const k=clipKey(f.name);if(k)items.push({k,blob:f});else skip++}
+    }
+    if(items.length){
+      const db=await idb();
+      for(let i=0;i<items.length;i+=200){
+        const tx=db.transaction('clips','readwrite'),st=tx.objectStore('clips');
+        for(const it of items.slice(i,i+200))st.put(it.blob,it.k);
+        await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+      }
+    }
+  }catch(e){toast('Fehler',`Import fehlgeschlagen: ${e&&e.message||e}`,'');return}
   await loadClips();
-  toast(String(ok),`Aufnahmen importiert${skip?` · ${skip} nicht benötigte Dateien übersprungen`:''}`,ok?'g':'');
+  if(!items.length){toast('0','Keine passenden Aufnahmen gefunden','');return}
+  toast(String(items.length),`Aufnahmen importiert${skip?` · ${skip} nicht benötigte Dateien übersprungen`:''}`,'g');
 }
 async function clearClips(){try{const db=await idb();const tx=db.transaction('clips','readwrite');tx.objectStore('clips').clear();await new Promise(r=>{tx.oncomplete=r;tx.onerror=r})}catch(e){}await loadClips()}
 function clipInfo(){
