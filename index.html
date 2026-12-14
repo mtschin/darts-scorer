@@ -350,7 +350,7 @@ tr.win td{font-weight:700}
             <span class="lab">Caller-Aufnahmen</span>
             <div class="row"><label class="filebtn">Dateien oder ZIP importieren<input type="file" id="clipIn" accept="audio/*,.mp3,.wav,.zip" multiple hidden></label><label class="filebtn">Ordner importieren<input type="file" id="clipDir" webkitdirectory multiple hidden></label><button type="button" id="clipDel">Löschen</button></div>
             <p class="note" id="clipInfo"></p>
-            <p class="note">Dateinamen wie bei darts-caller-Sprachpaketen (0–180, busted, gameshot, matchshot, you_require, c_2–c_170). Nur Aufnahmen nutzen, die du verwenden darfst; sie bleiben auf diesem Gerät.</p>
+            <p class="note">darts-caller-Sprachpakete direkt als ZIP importieren, oder Dateinamen wie dort (0–180, busted, gameshot, matchshot, you_require, c_2–c_170). Nur Aufnahmen nutzen, die du verwenden darfst; sie bleiben auf diesem Gerät.</p>
           </div>
         </div>
         <div class="row" style="margin-top:12px"><button type="button" id="sndTest">Probe hören</button></div>
@@ -494,7 +494,7 @@ function clipKey(name){
   }
   return k?k+v:null;
 }
-async function unzip(file){
+async function unzip(file,re=/\.(mp3|wav|ogg|m4a|aac)$/i){
   const u=new Uint8Array(await file.arrayBuffer()),dv=new DataView(u.buffer),out=[];
   let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
   if(e<0)return out;
@@ -502,13 +502,42 @@ async function unzip(file){
   for(let k=0;k<n&&dv.getUint32(p,true)===0x02014b50;k++){
     const meth=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
     const name=td.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
-    if(!/\.(mp3|wav|ogg|m4a|aac)$/i.test(name)||name.includes('__MACOSX'))continue;
+    if(!re.test(name)||name.includes('__MACOSX'))continue;
     const st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=u.slice(st,st+cs);
     try{
       if(meth===0)out.push({name,blob:new Blob([data])});
       else if(meth===8&&'DecompressionStream' in window)out.push({name,blob:await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()});
     }catch(err){}
   }
+  return out;
+}
+// darts-caller-Sprachpaket: CSV-Vorlage + inneres ZIP, Tondateien alphabetisch = Zeilen der Vorlage
+function csvRows(text){
+  text=text.replace(/^\uFEFF/,'');
+  const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}
+    else if(ch==='"')q=true;
+    else if(ch===';'){row.push(cell);cell=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}
+    else cell+=ch;
+  }
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  return rows.map(r=>r.map(c=>c.trim()).filter(Boolean));
+}
+async function packItems(csv,inner){
+  const rows=csvRows(await csv.blob.text());
+  const snd=(await unzip(inner.blob)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+  const out=[],seen={};
+  rows.forEach((r,i)=>{
+    if(!snd[i]||!r.length)return;
+    for(const key of (r.length===1?[r[0].toLowerCase()]:r.slice(1))){
+      const k=clipKey(key);if(!k)continue;
+      const n=seen[k]=(seen[k]||0)+1;
+      out.push({name:n>1?`${k}+${n-1}`:k,blob:snd[i].blob});
+    }
+  });
   return out;
 }
 function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('darts-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
@@ -523,7 +552,13 @@ async function loadClips(){
 async function importClips(files){
   toast('…','Aufnahmen werden importiert','n');
   let items=[];
-  for(const f of files){if(/\.zip$/i.test(f.name))items=items.concat(await unzip(f));else items.push({name:f.name,blob:f})}
+  for(const f of files){
+    if(/\.zip$/i.test(f.name)){
+      const all=await unzip(f,/\.(mp3|wav|ogg|m4a|aac|csv|zip)$/i);
+      const csv=all.find(e=>/\.csv$/i.test(e.name)),inner=all.find(e=>/\.zip$/i.test(e.name));
+      items=items.concat(csv&&inner?await packItems(csv,inner):all.filter(e=>!/\.(csv|zip)$/i.test(e.name)));
+    }else items.push({name:f.name,blob:f});
+  }
   let ok=0,skip=0;
   try{
     const db=await idb(),tx=db.transaction('clips','readwrite'),st=tx.objectStore('clips');
