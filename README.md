@@ -1,7 +1,8 @@
 # Darts-Scorer (PWA)
 
 X01-Darts-Scorer für beliebig viele Spieler: Darts einzeln eintragen, Rest nach jedem Dart,
-gängige Finish-Wege, Sets/Legs-Modi, Live-Match-Average, Doppelquote. Läuft nach dem ersten
+gängige Finish-Wege, Sets/Legs-Modi, Live-Match-Average, Doppelquote, gespeicherte Spieler mit
+All-Time-Statistiken und ein Trainingsmodus gegen Bots der Stufen 1–10 (Ø ca. 10 bis ca. 102). Läuft nach dem ersten
 Öffnen komplett offline und lässt sich auf Android und iPhone als App installieren.
 
 ## Installieren
