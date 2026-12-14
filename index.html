@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Darts-Scorer</title>
-<meta name="claude:search" content="Ein Darts-Scorer für X01-Spiele wie 501 oder 301 mit beliebig vielen Spielern und einem Trainingsmodus gegen Bots der Stufen 1 bis 10, die in echtem Wurftempo werfen. Jeder Dart wird einzeln über ein großes Tastenfeld oder eine Dartscheibe eingetragen; Rest, Aufnahme, Live-Average und gängige Finish-Wege werden angezeigt. Spieler lassen sich speichern, eine Statistikseite zeigt ihre All-Time-Werte wie Average, Siege, Doppelquote und 180er. Dunkler Spielbereich in den Farben einer Dartscheibe.">
+<meta name="claude:search" content="Ein Darts-Scorer mit Wurfgeräusch und Score-Ansagen für X01-Spiele wie 501 oder 301 mit beliebig vielen Spielern und einem Trainingsmodus gegen Bots der Stufen 1 bis 10, die in echtem Wurftempo werfen. Jeder Dart wird einzeln über ein großes Tastenfeld oder eine Dartscheibe eingetragen; Rest, Aufnahme, Live-Average und gängige Finish-Wege werden angezeigt. Spieler lassen sich speichern, eine Statistikseite zeigt ihre All-Time-Werte wie Average, Siege, Doppelquote und 180er. Dunkler Spielbereich in den Farben einer Dartscheibe.">
 <link rel="stylesheet" href="fonts.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#161413">
@@ -74,6 +74,11 @@ h1,h2,h3{margin:0}
 .bar i{display:block;height:100%;background:var(--red)}
 #lvInfo{margin:0 0 12px}
 #lvInfo b{font:700 22px var(--num)}
+.box.wide{grid-column:1/-1}
+.sgrid2{display:grid;gap:4px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;background:var(--soft);cursor:pointer;font-weight:600}
+.filebtn:focus-within{outline:3px solid var(--hl);outline-offset:2px}
+.note{font-size:14px;color:var(--mut);margin:8px 0 0}
 .go{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .primary{background:var(--red);color:#fff;font-weight:700;font-size:18px;padding:0 28px;min-height:54px}
 .gbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,12px);background:var(--blk);color:var(--cream)}
@@ -299,6 +304,27 @@ tr.win td{font-weight:700}
         <div class="row"><div class="seg" id="legsMode"></div><div class="step"><button type="button" data-step="legsN" data-d="-1" aria-label="Weniger Legs">−</button><b id="legsN"></b><button type="button" data-step="legsN" data-d="1" aria-label="Mehr Legs">+</button></div></div>
         <p id="summary"></p>
       </section>
+      <section class="box wide">
+        <h2>Sound und Caller</h2>
+        <div class="sgrid2">
+          <div>
+            <label class="sw"><input type="checkbox" id="sndThud"> Wurfgeräusch bei jedem Dart</label>
+            <label class="sw"><input type="checkbox" id="sndReq"> Restpunkte im Finish-Bereich ansagen</label>
+            <span class="lab">Sprache der Ansagen</span>
+            <div class="seg" id="langSeg"></div>
+          </div>
+          <div>
+            <span class="lab">Caller nach jeder Aufnahme</span>
+            <div class="seg" id="callSeg"></div>
+            <div id="filesBox">
+              <div class="row" style="margin-top:10px"><label class="filebtn">Aufnahmen importieren<input type="file" id="clipIn" accept="audio/*" multiple hidden></label><button type="button" id="clipDel">Aufnahmen löschen</button></div>
+              <p class="note" id="clipInfo"></p>
+              <p class="note">Dateien nach Score benennen, z. B. 0.mp3 bis 180.mp3, dazu optional noscore, gameshot, leg, set, match und require. Nur Aufnahmen verwenden, die du nutzen darfst. Sie bleiben auf diesem Gerät, fehlende Scores sagt die Gerätestimme an.</p>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:12px"><button type="button" id="sndTest">Probe hören</button></div>
+      </section>
     </div>
     <div class="go">
       <button type="button" class="primary" id="startBtn">Spiel starten</button>
@@ -360,9 +386,99 @@ const avg=q=>{
 const need=(m,n)=>m==='first'?n:Math.floor(n/2)+1;
 const lbl=(s,m)=>s===0?'Miss':s===25?(m===2?'Bull':'25'):(m===3?'T':m===2?'D':'')+s;
 const gauss=()=>{let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())};
-const defSetup=()=>({players:[{name:'Spieler 1'},{name:'Spieler 2'}],start:501,inMode:'straight',outMode:'double',setsOn:false,setsMode:'first',setsN:3,legsMode:'first',legsN:3,botLvl:5});
+const defSetup=()=>({players:[{name:'Spieler 1'},{name:'Spieler 2'}],start:501,inMode:'straight',outMode:'double',setsOn:false,setsMode:'first',setsN:3,legsMode:'first',legsN:3,botLvl:5,snd:{thud:true,caller:'voice',lang:'en',req:true,mute:false}});
 const emptySt=()=>({games:0,wins:0,legs:0,legsWon:0,darts:0,pts:0,c100:0,c140:0,c180:0,dd:0,dh:0,hiCo:0,bestLeg:0,bestAvg:0});
 const bmk=on=>`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 3h12v18l-6-4.2L6 21z" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+
+/* ---------- Sound ---------- */
+let actx=null,callId=0,curAud=null;const clips={};
+function ac(){
+  if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;try{actx=new C()}catch(e){return null}}
+  if(actx.state==='suspended')actx.resume().catch(()=>{});
+  return actx;
+}
+function thud(s){
+  const S=setup.snd;if(!S.thud||S.mute)return;
+  const a=ac();if(!a)return;
+  const t=a.currentTime+.01,miss=s===0,len=Math.floor(a.sampleRate*.14),buf=a.createBuffer(1,len,a.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,miss?2.5:5);
+  const n=a.createBufferSource();n.buffer=buf;
+  const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=miss?700:1900+Math.random()*700;f.Q.value=.9;
+  const g=a.createGain();g.gain.setValueAtTime(miss?.45:.85,t);g.gain.exponentialRampToValueAtTime(.001,t+(miss?.13:.09));
+  n.connect(f).connect(g).connect(a.destination);n.start(t);
+  const o=a.createOscillator();o.type='sine';o.frequency.setValueAtTime(miss?85:140+Math.random()*25,t);o.frequency.exponentialRampToValueAtTime(miss?45:65,t+.09);
+  const og=a.createGain();og.gain.setValueAtTime(miss?.3:.55,t);og.gain.exponentialRampToValueAtTime(.001,t+.11);
+  o.connect(og).connect(a.destination);o.start(t);o.stop(t+.13);
+  if(!miss){
+    const c=a.createOscillator();c.type='triangle';c.frequency.value=2800+Math.random()*600;
+    const cg=a.createGain();cg.gain.setValueAtTime(.12,t);cg.gain.exponentialRampToValueAtTime(.001,t+.018);
+    c.connect(cg).connect(a.destination);c.start(t);c.stop(t+.025);
+  }
+}
+function stopCall(){callId++;try{speechSynthesis.cancel()}catch(e){}if(curAud){curAud.pause();curAud=null}}
+function speak(text,done){
+  if(!('speechSynthesis' in window)){done();return}
+  try{
+    const u=new SpeechSynthesisUtterance(text),lang=setup.snd.lang==='de'?'de-DE':'en-GB',vs=speechSynthesis.getVoices();
+    const v=vs.find(v=>v.lang.replace('_','-')===lang)||vs.find(v=>v.lang.startsWith(lang.slice(0,2)));
+    u.lang=lang;if(v)u.voice=v;u.rate=.92;u.pitch=.85;u.onend=done;u.onerror=done;
+    speechSynthesis.speak(u);
+  }catch(e){done()}
+}
+// items: [{k:[Dateinamen],t:Text}] werden nacheinander angesagt
+function call(items){
+  const S=setup.snd;if(S.caller==='off'||S.mute||!items.length)return;
+  stopCall();const id=callId;
+  const run=i=>{
+    if(id!==callId||i>=items.length)return;
+    const it=items[i],next=()=>run(i+1),k=S.caller==='files'&&(it.k||[]).find(x=>clips[x]);
+    if(k){const au=new Audio(clips[k]);curAud=au;au.onended=next;au.onerror=next;au.play().catch(next)}
+    else if(it.t)speak(it.t,next);else next();
+  };
+  run(0);
+}
+const de=()=>setup.snd.lang==='de';
+const cScore=t=>t>0?{k:[String(t)],t:String(t)}:{k:['noscore','0'],t:'No score'};
+const cShot=w=>({k:[w,'gameshot'],t:de()?`Game Shot, und ${w==='leg'?'das Leg':w==='set'?'das Set':'das Match'}`:`Game shot, and the ${w}`});
+function cReq(){
+  const g=game,p=g.players[g.cur];
+  if(!setup.snd.req||g.winner!==null||!p.opened||!finishes(p.score,3,g.cfg.outMode).length)return [];
+  if(setup.snd.caller==='files'&&clips.require&&clips[p.score])return [{k:['require']},{k:[String(p.score)]}];
+  return [{t:de()?`${p.name}, du brauchst ${p.score}`:`${p.name}, you require ${p.score}`}];
+}
+function clipKey(name){
+  const b=name.toLowerCase().replace(/\.[a-z0-9]+$/,'').replace(/[^a-z0-9]/g,'');
+  const al={gameshot:'gameshot',gameshotleg:'leg',leg:'leg',andtheleg:'leg',gameshotset:'set',set:'set',andtheset:'set',gameshotmatch:'match',match:'match',andthematch:'match',noscore:'noscore',bust:'noscore',require:'require',yourequire:'require'};
+  if(al[b])return al[b];
+  const m=b.match(/\d{1,3}/);return m&&+m[0]<=180?String(+m[0]):null;
+}
+function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('darts-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function loadClips(){
+  for(const k in clips){URL.revokeObjectURL(clips[k]);delete clips[k]}
+  try{
+    const db=await idb();
+    await new Promise(res=>{const c=db.transaction('clips').objectStore('clips').openCursor();c.onsuccess=()=>{const r=c.result;if(!r)return res();clips[r.key]=URL.createObjectURL(r.value);r.continue()};c.onerror=res});
+  }catch(e){}
+  clipInfo();
+}
+async function importClips(files){
+  let ok=0,skip=[];
+  try{
+    const db=await idb(),tx=db.transaction('clips','readwrite'),st=tx.objectStore('clips');
+    for(const f of files){const k=clipKey(f.name);if(k){st.put(f,k);ok++}else skip.push(f.name)}
+    await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+  }catch(e){toast('Fehler','Aufnahmen konnten nicht gespeichert werden','');return}
+  await loadClips();
+  toast(String(ok),`Aufnahmen importiert${skip.length?` · ${skip.length} ${skip.length>1?'unbekannte Dateinamen':'unbekannter Dateiname'}`:''}`,'g');
+}
+async function clearClips(){try{const db=await idb();const tx=db.transaction('clips','readwrite');tx.objectStore('clips').clear();await new Promise(r=>{tx.oncomplete=r;tx.onerror=r})}catch(e){}await loadClips()}
+function clipInfo(){
+  const e=$('#clipInfo');if(!e)return;
+  const ks=Object.keys(clips),n=ks.filter(k=>/^\d+$/.test(k)).length,ex=['noscore','gameshot','leg','set','match','require'].filter(k=>clips[k]);
+  e.textContent=ks.length?`${n} von 181 Scores geladen${ex.length?' · außerdem: '+ex.join(', '):''}`:'Noch keine Aufnahmen importiert.';
+  $('#clipDel').disabled=!ks.length;
+}
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>ac(),{once:true,capture:true}));
 
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({setup,game,hist,padMode}))}catch(e){}}
@@ -500,6 +616,7 @@ function throwDart(s,m,pt,byBot){
     else if(s!==0){v=0;x=true}
   }
   g.turn.push({s,m,v,l:lbl(s,m),x});
+  thud(s);
   const ns=p.score-v,out=c.outMode;
   let bust=ns<0||(out!=='straight'&&ns===1);
   if(ns===0&&((out==='double'&&m!==2)||(out==='master'&&m===1)))bust=true;
@@ -508,6 +625,7 @@ function throwDart(s,m,pt,byBot){
     book(true);
     toast('Bust',p.name+' · Aufnahme 0','');
     g.cur=(g.cur+1)%g.players.length;startTurn();
+    call([cScore(0),...cReq()]);
   }else if(ns===0){
     p.score=0;if(atD)p.st.dh++;legWon();
   }else{
@@ -516,6 +634,7 @@ function throwDart(s,m,pt,byBot){
       const t=book(false);
       toast(String(t),`${p.name} · Aufnahme`,t>=100?'g':'n');
       g.cur=(g.cur+1)%g.players.length;startTurn();
+      call([cScore(t),...cReq()]);
     }
   }
   save();render();
@@ -527,16 +646,17 @@ function legWon(){
   if(co>p.st.hiCo)p.st.hiCo=co;
   if(!p.st.bestLeg||darts<p.st.bestLeg)p.st.bestLeg=darts;
   p.legs++;p.legsTotal++;
-  let t=`${p.name} gewinnt das Leg`,over=false;
+  let t=`${p.name} gewinnt das Leg`,over=false,w='leg';
   if(c.setsOn){
     if(p.legs>=need(c.legsMode,c.legsN)){
-      p.sets++;t=`${p.name} gewinnt Set ${g.setNo+1}`;
+      p.sets++;t=`${p.name} gewinnt Set ${g.setNo+1}`;w='set';
       g.players.forEach(q=>q.legs=0);g.setNo++;g.legNo=0;
       if(p.sets>=need(c.setsMode,c.setsN))over=true;
     }else g.legNo++;
   }else{g.legNo++;if(p.legs>=need(c.legsMode,c.legsN))over=true}
   toast('Game shot',`${p.name} · Checkout ${co}`,'g');
-  if(over){g.winner=g.cur;return}
+  if(over){g.winner=g.cur;call([cShot('match')]);return}
+  call([cShot(w)]);
   g.msg={t,s:`Checkout ${co} · Leg in ${darts} Darts`};
   g.players.forEach(q=>{q.score=c.start;q.opened=c.inMode==='straight';q.legDarts=0;if(q.bot)q.form=Math.exp(gauss()*.16)});
   const n=g.players.length;
@@ -545,7 +665,7 @@ function legWon(){
 }
 function undo(){
   if(!hist.length||game.committed)return;
-  clearTimeout(botT);botT=0;
+  clearTimeout(botT);botT=0;stopCall();
   const human=game.players.some(q=>!q.bot);
   do{game=JSON.parse(hist.pop())}while(human&&hist.length&&game.winner===null&&game.players[game.cur].bot);
   marks=[];save();render();
@@ -648,6 +768,12 @@ function renderSetup(){
   $('#setsN').textContent=setup.setsN;$('#legsN').textContent=setup.legsN;
   $('#summary').textContent=`${ps.length} Spieler · `+summary(setup);
   $('#resumeBtn').hidden=!(game&&game.winner===null);
+  const S=setup.snd;
+  $('#sndThud').checked=S.thud;$('#sndReq').checked=S.req;
+  seg('#langSeg',[['en','Englisch'],['de','Deutsch']],S.lang,'snd.lang');
+  seg('#callSeg',[['off','Aus'],['voice','Stimme des Geräts'],['files','Eigene Aufnahmen']],S.caller,'snd.caller');
+  $('#filesBox').hidden=S.caller!=='files';
+  clipInfo();
 }
 function fixN(k){
   const m=setup[k==='setsN'?'setsMode':'legsMode'];
@@ -773,7 +899,7 @@ $('#nums').innerHTML=Array.from({length:20},(_,i)=>`<button type="button" data-n
 $('#setup').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.k){
-    const k=b.dataset.k;setup[k]=k==='start'?+b.dataset.v:b.dataset.v;
+    const k=b.dataset.k;if(k.startsWith('snd.'))setup.snd[k.slice(4)]=b.dataset.v;else setup[k]=k==='start'?+b.dataset.v:b.dataset.v;
     if(k==='setsMode')fixN('setsN');if(k==='legsMode')fixN('legsN');
   }else if(b.dataset.step){
     const k=b.dataset.step,m=setup[k==='setsN'?'setsMode':'legsMode'];
@@ -815,6 +941,15 @@ $('#addf').addEventListener('submit',e=>{
 });
 $('#startCustom').addEventListener('change',e=>{const v=Math.round(+e.target.value);if(v>=2&&v<=9999){setup.start=v;save()}renderSetup()});
 $('#setsOn').addEventListener('change',e=>{setup.setsOn=e.target.checked;save();renderSetup()});
+$('#sndThud').addEventListener('change',e=>{setup.snd.thud=e.target.checked;save()});
+$('#sndReq').addEventListener('change',e=>{setup.snd.req=e.target.checked;save()});
+$('#clipIn').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';if(f.length)importClips(f)});
+$('#clipDel').addEventListener('click',()=>clearClips());
+$('#sndTest').addEventListener('click',()=>{
+  const m=setup.snd.mute;setup.snd.mute=false;
+  [0,420,840].forEach((d,i)=>setTimeout(()=>thud(i===1?0:20),d));
+  setTimeout(()=>{call([cScore(180)]);setup.snd.mute=m},1300);
+});
 
 $('#stats').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -857,13 +992,14 @@ $('#keys').addEventListener('click',e=>{
 $('#undo').addEventListener('click',undo);
 $('#padBtn').addEventListener('click',()=>{padMode=padMode==='keys'?'board':'keys';save();render()});
 $('#menuBtn').addEventListener('click',()=>openDlg('menu',`<h2>Menü</h2><p>${esc(summary(game.cfg))}</p>
-  <div class="row"><button type="button" data-act="close" class="primary">Weiterspielen</button><button type="button" data-act="restart">Spiel neu starten</button><button type="button" data-act="setup">Zur Einrichtung</button></div>`));
+  <div class="row"><button type="button" data-act="close" class="primary">Weiterspielen</button><button type="button" data-act="mute">${setup.snd.mute?'Ton an':'Ton aus'}</button><button type="button" data-act="restart">Spiel neu starten</button><button type="button" data-act="setup">Zur Einrichtung</button></div>`));
 $('#ov').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');
   if(!b){if(e.target.id==='ov'&&$('#dlg').dataset.k==='menu'){closeDlg();render()}return}
   const a=b.dataset.act;
   if(a==='close'){closeDlg();render()}
   else if(a==='undo'){closeDlg();undo()}
+  else if(a==='mute'){setup.snd.mute=!setup.snd.mute;if(setup.snd.mute)stopCall();save();b.textContent=setup.snd.mute?'Ton an':'Ton aus'}
   else if(a==='restart'){closeDlg();newGame();save();render()}
   else if(a==='rematch'){commit();closeDlg();setup.players.push(setup.players.shift());newGame();save();render()}
   else if(a==='setup'){commit();closeDlg();if(game.winner!==null)game=null;save();show('setup')}
@@ -901,7 +1037,9 @@ function start(data){
   setup=Object.assign(defSetup(),d?.setup||{});
   setup.players=setup.players.map(p=>typeof p==='string'?{name:p}:p);
   game=d?.game||null;hist=d?.hist||[];padMode=d?.padMode||'keys';
+  setup.snd=Object.assign(defSetup().snd,setup.snd||{});
   profiles=data?.profiles||loadProfiles();
+  loadClips();
   profiles.forEach(pr=>{pr.st=Object.assign(emptySt(),pr.st);pr.games=pr.games||[]});
   if(game){game.players.forEach(q=>{q.st.dd=q.st.dd||0;q.st.dh=q.st.dh||0});if(game.winner!==null){commit();game=null;save()}}
   document.body.dataset.v=game&&game.winner===null?'game':'setup';
