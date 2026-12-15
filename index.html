@@ -241,6 +241,32 @@ body[data-v=setup]{overflow:hidden}
 .spec button{min-height:clamp(66px,10.5vh,100px);font-size:32px;border-radius:12px}
 .spec .bk{font-size:18px}
 #board{max-width:640px}
+/* Spielansicht füllt genau den Bildschirm: kein Scrollen */
+html,body{height:100%}
+body[data-v=game]{overflow:hidden}
+#game{display:flex;flex-direction:column;height:100%}
+.gbar{flex:none}
+.ggrid{flex:1;min-height:0;width:100%;padding-bottom:14px;grid-template-rows:auto minmax(0,1fr);align-items:stretch}
+.stage{align-self:start;min-height:0;padding:clamp(10px,1.8vh,16px) 18px}
+.rest{font-size:clamp(70px,15vh,156px)}
+.slots b{height:clamp(40px,6.5vh,58px)}
+.banner{padding:6px 12px;margin-bottom:8px}
+.co{margin-top:clamp(6px,1.4vh,14px);padding-top:clamp(6px,1.2vh,12px);min-height:0}
+.co ol{gap:6px}
+.roster{min-height:0;overflow-y:auto;scrollbar-width:thin}
+.pad{min-height:0;display:flex;flex-direction:column}
+.pad[data-v=keys] .vkeys{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,.75fr) minmax(0,4.4fr) minmax(0,1.1fr) 16px;gap:10px}
+.mods button,.nums button,.spec button{min-height:0}
+.nums,.spec{margin:0}
+.nums{grid-template-rows:repeat(4,minmax(0,1fr))}
+#kbuf{margin:0;line-height:16px}
+.pad[data-v=board] .vboard{flex:1;min-height:0;display:flex;justify-content:center;align-items:center}
+#board{height:100%;width:auto;max-width:100%;max-height:100%}
+}
+@media(min-width:980px) and (max-height:760px){
+.who h2{font-size:24px}.tt{margin-top:6px}.tt strong{font-size:19px}.slots{margin-top:4px}
+.co h3{display:none}.co li b{font-size:19px;padding:1px 10px}.co li:first-child b{font-size:23px}
+.pr{padding:6px 12px}.pr .r{font-size:34px}.pr .a{font-size:22px}
 }
 .ov{position:fixed;inset:0;background:rgb(0 0 0/.6);display:grid;place-items:center;padding:16px;z-index:10}
 .dlg{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;width:min(760px,100%);max-height:92vh;overflow:auto}
@@ -970,8 +996,8 @@ function render(){
   if(g.winner!==null)co='';
   else if(!p.opened)co=`<p>${c.inMode==='master'?'Double oder Triple':'Ein Double'} zum Eröffnen treffen.</p>`;
   else{
-    const rs=finishes(p.score,left,c.outMode);
-    if(rs.length)co=`<h3>${c.outMode==='double'&&STD[p.score]&&STD[p.score].length<=left?'Gängiger Finish-Weg'+(rs.length>1?' und Alternativen':''):'Finish-Weg'+(rs.length>1?'e':'')}</h3><ol>${rs.map(r=>`<li>${r.map(d=>`<b>${lbl(d.s,d.m)}</b>`).join('')}</li>`).join('')}</ol>`;
+    const rs=finishes(p.score,left,c.outMode).slice(0,2);
+    if(rs.length)co=`<h3>${c.outMode==='double'&&STD[p.score]&&STD[p.score].length<=left?'Gängiger Finish-Weg'+(rs.length>1?' und Alternative':''):'Finish-Weg'+(rs.length>1?'e':'')}</h3><ol>${rs.map(r=>`<li>${r.map(d=>`<b>${lbl(d.s,d.m)}</b>`).join('')}</li>`).join('')}</ol>`;
   }
   const H=hold&&g.winner===null?hold:null;
   const V=H?{name:H.name,score:H.score,turn:H.turn,tt:H.tt,avg:H.avg,ld:H.ld}:{name:p.name,score:p.score,turn:g.turn,tt,avg:avg(p),ld:p.legDarts+g.turn.length};
