@@ -1,4 +1,4 @@
-const CACHE='darts-scorer-v8';
+const CACHE='darts-scorer-v9';
 const FILES=['./','index.html','fonts.css','manifest.webmanifest',
   'icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png',
   'fonts/Barlow-400.woff2','fonts/Barlow-500.woff2','fonts/Barlow-600.woff2','fonts/Barlow-700.woff2',
