@@ -192,7 +192,7 @@ body[data-v=game]{overflow:hidden}
 .spec .bk{font-size:15px}
 .pad[data-v=board] .vboard{flex:1;min-height:0;display:flex;justify-content:center;align-items:center}
 #board{height:100%;width:auto;max-width:100%;max-height:100%}
-#toast{font-size:46px;top:30%}
+body #toast{font-size:46px;top:74%}body #toast span{white-space:nowrap}
 }
 @media(min-width:980px) and (min-height:600px){
 html,body{height:100%}
@@ -228,6 +228,9 @@ body[data-v=setup]{overflow:hidden}
 @media(min-width:980px) and (min-height:600px) and (max-height:680px){#setup .wrap{zoom:.78}}
 @media(min-width:980px) and (max-width:1250px) and (min-height:600px){#setup .wrap{zoom:.74}}
 @media(min-width:980px){
+#toast.big{top:50%;left:68%;transform:translate(-50%,-50%);font-size:clamp(150px,15vw,250px);line-height:.95;padding:18px 56px 30px;border-radius:28px;min-width:360px;box-shadow:0 24px 70px rgb(0 0 0/.4)}
+#toast.big.w{font-size:clamp(90px,8vw,140px);padding:18px 48px 26px}
+#toast.big span{font-size:24px;margin:4px 0 10px}
 #bgBoard{display:block}
 .ggrid{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-areas:"stage pad" "roster pad";align-items:start}
 .mods{gap:10px}
@@ -276,7 +279,7 @@ tr.win td{font-weight:700}
 @media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #toast{position:fixed;left:50%;top:16%;transform:translateX(-50%);font:800 60px/1.1 var(--num);color:#fff;background:var(--red);padding:4px 28px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;white-space:nowrap;text-align:center;min-width:180px;max-width:calc(100vw - 32px)}
 #toast.g{background:var(--grn)}#toast.n{background:var(--blk);border:2px solid var(--cream)}
-#toast span{display:block;font:600 16px/1.3 Barlow,system-ui,sans-serif;margin-top:6px;white-space:normal}
+#toast span{display:block;font:600 16px/1.3 Barlow,system-ui,sans-serif;margin:6px 0 2px;white-space:normal}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
@@ -404,7 +407,8 @@ const MODES={straight:'Straight',double:'Double',master:'Master'};
 const KEY='darts-scorer-v1',PKEY='darts-profiles-v1';
 // Bot-Stufen: Streuung (mm) beim Zielen, Faktor für Doubles/Bull, erwarteter Average und Doppelquote (per Simulation abgestimmt)
 const BOTS=[[144.5,.265,10,4,'Einsteiger'],[65.2,.41,22,8,'Anfänger'],[31.5,.637,33,12,'Gelegenheitsspieler'],[19.9,.874,44,16,'Hobbyspieler'],[15.6,.956,54,20,'Kneipenspieler'],[12.6,.995,63,24,'Vereinsspieler'],[10.9,.979,72,29,'Ligaspieler'],[9.1,.98,81,34,'Starker Ligaspieler'],[7.5,1.082,91,38,'Profi'],[5.7,1.237,102,42,'Weltspitze']].map(([sig,kD,avg,dq,t])=>({sig,kD,avg,dq,t}));
-let setup,game=null,hist=[],padMode='keys',mod=1,kbuf='',toastT=0,profiles=[],marks=[],botT=0,ren=null,delc=null;
+let setup,game=null,hist=[],padMode='keys',mod=1,kbuf='',toastT=0,profiles=[],marks=[],botT=0,ren=null,delc=null,hold=null,holdT=0;
+const HOLD=1800;
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>x.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -708,8 +712,15 @@ function newGame(){
   game={cfg:c,cur:0,turn:[],tStart:c.start,tOpen:c.inMode==='straight',setNo:0,legNo:0,winner:null,msg:null,vf:1,
     players:c.players.map(p=>({name:p.name,pid:p.pid,bot:p.bot,score:c.start,opened:c.inMode==='straight',sets:0,legs:0,legsTotal:0,legDarts:0,last:null,form:p.bot?Math.exp(gauss()*.16):1,
       st:{darts:0,pts:0,c100:0,c140:0,c180:0,hiCo:0,bestLeg:0,dd:0,dh:0}}))};
-  hist=[];marks=[];startTurn();
+  hist=[];marks=[];clearHold();startTurn();
 }
+// Nach einer Aufnahme bleibt der Spieler mit seinen Darts kurz stehen, bevor der nächste dran ist
+function holdPrev(p,bust){
+  const g=game;clearTimeout(holdT);
+  hold={name:p.name,score:p.score,turn:g.turn.map(d=>({...d})),tt:bust?0:g.tStart-p.score,avg:p.st.darts?p.st.pts/p.st.darts*3:0,ld:p.legDarts,bot:p.bot,bust,until:Date.now()+HOLD};
+  holdT=setTimeout(()=>{hold=null;if(game&&document.body.dataset.v==='game')render()},HOLD);
+}
+function clearHold(){hold=null;clearTimeout(holdT)}
 function startTurn(){const p=game.players[game.cur];game.turn=[];game.tStart=p.score;game.tOpen=p.opened;game.vf=Math.exp(gauss()*.1)}
 function book(bust){
   const g=game,p=g.players[g.cur],n=g.turn.length,tot=bust?0:g.tStart-p.score;
@@ -730,6 +741,7 @@ function throwDart(s,m,pt,byBot){
   if(!!p.bot!==!!byBot)return;
   if(s===25&&m===3)return;
   if(s===0)m=1;
+  if(hold){clearHold();const e=$('#toast');if(e.classList.contains('big')){clearTimeout(toastT);e.classList.remove('show')}}
   hist.push(JSON.stringify(game));if(hist.length>200)hist.shift();
   if(!g.turn.length)marks=[];
   if(pt)marks.push(pt);
@@ -748,8 +760,8 @@ function throwDart(s,m,pt,byBot){
   if(ns===0&&((out==='double'&&m!==2)||(out==='master'&&m===1)))bust=true;
   if(bust){
     p.score=g.tStart;p.opened=g.tOpen;
-    book(true);
-    toast('Bust',p.name+' · Aufnahme 0','');
+    book(true);holdPrev(p,true);
+    toast('Bust',p.name+' · Aufnahme 0','big w',HOLD);
     g.cur=(g.cur+1)%g.players.length;startTurn();
     call([cScore(0,true),...cReq()]);
   }else if(ns===0){
@@ -757,8 +769,8 @@ function throwDart(s,m,pt,byBot){
   }else{
     p.score=ns;
     if(g.turn.length===3){
-      const t=book(false);
-      toast(String(t),`${p.name} · Aufnahme`,t>=100?'g':'n');
+      const t=book(false);holdPrev(p,false);
+      toast(String(t),`${p.name} · Aufnahme`,(t>=100?'g':'n')+' big',HOLD);
       g.cur=(g.cur+1)%g.players.length;startTurn();
       call([cScore(t),...cReq()]);
     }
@@ -780,7 +792,8 @@ function legWon(){
       if(p.sets>=need(c.setsMode,c.setsN))over=true;
     }else g.legNo++;
   }else{g.legNo++;if(p.legs>=need(c.legsMode,c.legsN))over=true}
-  toast('Game shot',`${p.name} · Checkout ${co}`,'g');
+  toast('Game shot',`${p.name} · Checkout ${co}`,'g big w',HOLD);
+  if(!over)holdPrev(p,false);
   if(over){g.winner=g.cur;call([cShot('match')]);return}
   call([cShot(w)]);
   g.msg={t,s:`Checkout ${co} · Leg in ${darts} Darts`};
@@ -791,7 +804,7 @@ function legWon(){
 }
 function undo(){
   if(!hist.length||game.committed)return;
-  clearTimeout(botT);botT=0;stopCall();
+  clearTimeout(botT);botT=0;stopCall();clearHold();
   const human=game.players.some(q=>!q.bot);
   do{game=JSON.parse(hist.pop())}while(human&&hist.length&&game.winner===null&&game.players[game.cur].bot);
   marks=[];save();render();
@@ -838,7 +851,8 @@ function botTick(){
   clearTimeout(botT);botT=0;
   if(!game||game.winner!==null||document.body.dataset.v!=='game'||!$('#ov').hidden)return;
   if(!game.players[game.cur].bot)return;
-  botT=setTimeout(botDart,game.turn.length?1000+Math.random()*900:1700+Math.random()*900);
+  const wait=hold?Math.max(0,hold.until-Date.now()):0,r=Math.random();
+  botT=setTimeout(botDart,wait+(game.turn.length?1000+r*900:hold?700+r*500:1700+r*900));
 }
 function botDart(){
   botT=0;
@@ -959,13 +973,16 @@ function render(){
     const rs=finishes(p.score,left,c.outMode);
     if(rs.length)co=`<h3>${c.outMode==='double'&&STD[p.score]&&STD[p.score].length<=left?'Gängiger Finish-Weg'+(rs.length>1?' und Alternativen':''):'Finish-Weg'+(rs.length>1?'e':'')}</h3><ol>${rs.map(r=>`<li>${r.map(d=>`<b>${lbl(d.s,d.m)}</b>`).join('')}</li>`).join('')}</ol>`;
   }
-  const slots=[0,1,2].map(i=>{const d=g.turn[i];return d?`<b class="${d.x?'x':'on'}">${d.l}</b>`:'<b>–</b>'}).join('');
-  const state=g.winner!==null?'Spiel beendet':`${p.bot?'Bot wirft · ':''}Dart ${Math.min(g.turn.length+1,3)} von 3`;
+  const H=hold&&g.winner===null?hold:null;
+  const V=H?{name:H.name,score:H.score,turn:H.turn,tt:H.tt,avg:H.avg,ld:H.ld}:{name:p.name,score:p.score,turn:g.turn,tt,avg:avg(p),ld:p.legDarts+g.turn.length};
+  if(H)co='';
+  const slots=[0,1,2].map(i=>{const d=V.turn[i];return d?`<b class="${d.x?'x':'on'}">${d.l}</b>`:'<b>–</b>'}).join('');
+  const state=g.winner!==null?'Spiel beendet':H?(H.bust?'Bust':'Aufnahme beendet'):`${p.bot?'Bot wirft · ':''}Dart ${Math.min(g.turn.length+1,3)} von 3`;
   $('#stage').innerHTML=(g.msg?`<div class="banner">${esc(g.msg.t)}<span>${esc(g.msg.s)}</span></div>`:'')+
-    `<div class="who"><h2>${esc(p.name)}</h2><span class="${p.bot&&g.winner===null?'bt':''}">${state}</span></div>
-     <div class="rest">${p.score}</div>
+    `<div class="who"><h2>${esc(V.name)}</h2><span class="${!H&&p.bot&&g.winner===null?'bt':''}">${state}</span></div>
+     <div class="rest">${V.score}</div>
      <div class="slots">${slots}</div>
-     <div class="tt"><span>Aufnahme <strong>${tt}</strong></span><span>Match-Ø <strong>${fmt(avg(p))}</strong></span><span>Darts im Leg <strong>${p.legDarts+g.turn.length}</strong></span></div>
+     <div class="tt"><span>Aufnahme <strong>${V.tt}</strong></span><span>Match-Ø <strong>${fmt(V.avg)}</strong></span><span>Darts im Leg <strong>${V.ld}</strong></span></div>
      <div class="co">${co}</div>`;
   $('#roster').innerHTML=g.players.map((q,i)=>{
     const last=q.last?(q.last.b?`Bust (${q.last.d.join(' ')})`:`${q.last.t} (${q.last.d.join(' ')})`):'–';
@@ -1007,9 +1024,9 @@ function renderEnd(){
 }
 function openDlg(k,h){$('#dlg').dataset.k=k;$('#dlg').innerHTML=h;$('#ov').hidden=false;$('#dlg').querySelector('button')?.focus();clearTimeout(botT)}
 function closeDlg(){$('#ov').hidden=true;$('#dlg').dataset.k=''}
-function toast(t,sub,cls){
-  const e=$('#toast');e.innerHTML=`${esc(t)}<span>${esc(sub)}</span>`;e.className='show '+cls;
-  clearTimeout(toastT);toastT=setTimeout(()=>e.className=cls,1500);
+function toast(t,sub,cls,ms){
+  const e=$('#toast');e.innerHTML=`<span>${esc(sub)}</span>${esc(t)}`;e.className='show '+cls;
+  clearTimeout(toastT);toastT=setTimeout(()=>e.className=cls,ms||1500);
 }
 function show(v){document.body.dataset.v=v;render();window.scrollTo(0,0)}
 
